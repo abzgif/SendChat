@@ -1,5 +1,16 @@
 package com.bytegif.sendchat.data.file
 
+interface PlatformFileReader {
+    fun read(buffer: ByteArray): Int
+    fun close()
+}
+
+interface PlatformFileWriter {
+    fun write(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size)
+    fun flush()
+    fun close()
+}
+
 expect object FileManager {
     fun saveFile(directory: String, fileName: String, bytes: ByteArray): String
     fun getUniqueFilePath(directory: String, fileName: String): String
@@ -7,7 +18,14 @@ expect object FileManager {
     fun generateImageThumbnailBase64(filePath: String, maxDimension: Int = 256): String?
     fun getFileSize(filePath: String): Long
     fun getFileName(filePath: String): String
-    fun openInputStream(filePath: String): java.io.InputStream?
+    fun openFileReader(filePath: String): PlatformFileReader?
+    fun openFileWriter(filePath: String, bufferSize: Int = 512 * 1024): PlatformFileWriter?
+    fun createDirectories(dirPath: String): Boolean
+    fun renameFile(fromPath: String, toPath: String): Boolean
+    fun copyFile(fromPath: String, toPath: String): Boolean
+    fun getParentDirectory(filePath: String): String
+    fun getTempDirectory(): String
+    fun isRegularFile(filePath: String): Boolean
     fun fileExists(filePath: String): Boolean
     fun deleteFile(filePath: String): Boolean
 }
@@ -24,11 +42,12 @@ fun getMimeType(fileName: String): String {
         "png" -> "image/png"
         "webp" -> "image/webp"
         "gif" -> "image/gif"
+        "heic" -> "image/heic"
         "pdf" -> "application/pdf"
         "zip" -> "application/zip"
         "tar", "gz" -> "application/gzip"
-        "mp4" -> "video/mp4"
-        "mp3" -> "audio/mpeg"
+        "mp4", "mov" -> "video/mp4"
+        "mp3", "m4a" -> "audio/mpeg"
         "txt" -> "text/plain"
         "json" -> "application/json"
         else -> "application/octet-stream"

@@ -20,9 +20,8 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.Json
-import java.io.File
-import java.io.FileInputStream
-import java.util.Base64
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 class TransferClient {
 
@@ -64,6 +63,7 @@ class TransferClient {
         }.getOrDefault(false)
     }
 
+    @OptIn(ExperimentalEncodingApi::class)
     suspend fun sendFile(
         targetIp: String,
         port: Int,
@@ -72,39 +72,39 @@ class TransferClient {
         onProgress: suspend (progress: Float, bytesSent: Long, totalBytes: Long) -> Unit
     ): Boolean {
         return runCatching {
-            val inputStream = FileManager.openInputStream(localFilePath)
-            if (inputStream == null) {
-                println("[SendChat] Could not open stream for file: $localFilePath")
+            val reader = FileManager.openFileReader(localFilePath)
+            if (reader == null) {
+                println("[SendChat] Could not open reader for file: $localFilePath")
                 return false
             }
 
-            println("[SendChat] Initiating file transfer '${fileInit.fileName}' (${fileInit.fileSize} bytes) to $targetIp:$port...")
+            try {
+                println("[SendChat] Initiating file transfer '${fileInit.fileName}' (${fileInit.fileSize} bytes) to $targetIp:$port...")
 
-            // Step 1: Initialize File Transfer
-            val initResponse = client.post("http://$targetIp:$port/api/file/init") {
-                contentType(ContentType.Application.Json)
-                setBody(fileInit)
-            }
-            if (initResponse.status.value !in 200..299) {
-                println("[SendChat] /api/file/init HTTP error ${initResponse.status.value}")
-                return false
-            }
-            val initResult = runCatching { initResponse.body<ApiResponse>() }.getOrNull()
-            if (initResult?.success != true) {
-                println("[SendChat] /api/file/init rejected by target: ${initResult?.message}")
-                return false
-            }
+                // Step 1: Initialize File Transfer
+                val initResponse = client.post("http://$targetIp:$port/api/file/init") {
+                    contentType(ContentType.Application.Json)
+                    setBody(fileInit)
+                }
+                if (initResponse.status.value !in 200..299) {
+                    println("[SendChat] /api/file/init HTTP error ${initResponse.status.value}")
+                    return false
+                }
+                val initResult = runCatching { initResponse.body<ApiResponse>() }.getOrNull()
+                if (initResult?.success != true) {
+                    println("[SendChat] /api/file/init rejected by target: ${initResult?.message}")
+                    return false
+                }
 
-            // Step 2: Stream Chunks (512 KB high-throughput chunks)
-            val chunkSize = 512 * 1024
-            val totalSize = fileInit.fileSize
-            val buffer = ByteArray(chunkSize)
-            var bytesSent = 0L
+                // Step 2: Stream Chunks (512 KB high-throughput chunks)
+                val chunkSize = 512 * 1024
+                val totalSize = fileInit.fileSize
+                val buffer = ByteArray(chunkSize)
+                var bytesSent = 0L
 
-            java.io.BufferedInputStream(inputStream, chunkSize).use { input ->
                 var chunkIndex = 0
                 while (currentCoroutineContext().isActive) {
-                    val read = input.read(buffer)
+                    val read = reader.read(buffer)
                     val isLast = (read <= 0) || (bytesSent + maxOf(0, read) >= totalSize)
 
                     val chunkBytes = when {
@@ -121,7 +121,7 @@ class TransferClient {
                         transferId = fileInit.transferId,
                         chunkIndex = chunkIndex,
                         totalChunks = 0,
-                        chunkDataBase64 = if (chunkBytes.isNotEmpty()) Base64.getEncoder().encodeToString(chunkBytes) else "",
+                        chunkDataBase64 = if (chunkBytes.isNotEmpty()) Base64.encode(chunkBytes) else "",
                         isLast = isLast
                     )
 
@@ -145,9 +145,11 @@ class TransferClient {
                     if (isLast) break
                     chunkIndex++
                 }
+                println("[SendChat] File '${fileInit.fileName}' sent successfully to $targetIp:$port")
+                true
+            } finally {
+                reader.close()
             }
-            println("[SendChat] File '${fileInit.fileName}' sent successfully to $targetIp:$port")
-            true
         }.onFailure { error ->
             println("[SendChat] sendFile error to $targetIp:$port: ${error.message}")
             error.printStackTrace()

@@ -2,16 +2,15 @@ package com.bytegif.sendchat.network.server
 
 import com.bytegif.sendchat.data.file.FileManager
 import com.bytegif.sendchat.data.file.isImageFile
+import com.bytegif.sendchat.platform.randomUuid
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
-import java.io.File
-import java.util.UUID
 
 @Serializable
 data class WebSharedFile(
-    val id: String = UUID.randomUUID().toString(),
+    val id: String = randomUuid(),
     val name: String,
     val size: Long,
     val filePath: String,

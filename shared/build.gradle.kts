@@ -17,6 +17,8 @@ kotlin {
     compilerOptions {
         freeCompilerArgs.add("-Xexpect-actual-classes")
     }
+    applyDefaultHierarchyTemplate()
+
     jvm()
     androidTarget {
         compilerOptions {
@@ -25,49 +27,79 @@ kotlin {
         }
     }
 
+    listOf(
+        iosArm64(),
+        iosSimulatorArm64()
+    ).forEach { iosTarget ->
+        iosTarget.binaries.framework {
+            baseName = "Shared"
+            isStatic = true
+            linkerOpts("-lsqlite3")
+        }
+    }
+
     sourceSets {
-        commonMain.dependencies {
-            implementation(compose.runtime)
-            implementation(compose.foundation)
-            implementation(compose.material3)
-            implementation(compose.materialIconsExtended)
-            implementation(compose.ui)
-            implementation(compose.components.resources)
+        val commonMain by getting {
+            dependencies {
+                implementation(compose.runtime)
+                implementation(compose.foundation)
+                implementation(compose.material3)
+                implementation(compose.materialIconsExtended)
+                implementation(compose.ui)
+                implementation(compose.components.resources)
 
-            implementation(libs.kotlinx.coroutines.core)
-            implementation(libs.kotlinx.serialization.json)
-            implementation(libs.kotlinx.datetime)
+                implementation(libs.kotlinx.coroutines.core)
+                implementation(libs.kotlinx.serialization.json)
+                implementation(libs.kotlinx.datetime)
 
-            implementation(libs.ktor.server.core)
-            implementation(libs.ktor.server.cio)
-            implementation(libs.ktor.server.content.negotiation)
-            implementation(libs.ktor.server.cors)
-            implementation(libs.ktor.serialization.kotlinx.json)
+                implementation(libs.ktor.server.core)
+                implementation(libs.ktor.server.cio)
+                implementation(libs.ktor.server.content.negotiation)
+                implementation(libs.ktor.server.cors)
+                implementation(libs.ktor.serialization.kotlinx.json)
 
-            implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.cio)
-            implementation(libs.ktor.client.content.negotiation)
+                implementation(libs.ktor.client.core)
+                implementation(libs.ktor.client.cio)
+                implementation(libs.ktor.client.content.negotiation)
 
-            implementation(libs.sqldelight.runtime)
-            implementation(libs.sqldelight.coroutines.extensions)
-
-            implementation(libs.zxing.core)
+                implementation(libs.sqldelight.runtime)
+                implementation(libs.sqldelight.coroutines.extensions)
+            }
         }
 
-        jvmMain.dependencies {
-            implementation(compose.desktop.currentOs)
-            implementation(libs.kotlinx.coroutines.swing)
-            implementation(libs.sqldelight.sqlite.driver)
-            implementation(libs.jmdns)
-            implementation(libs.bouncycastle.bcprov)
-            implementation(libs.bouncycastle.bcpkix)
+        val jvmCommonMain by creating {
+            dependsOn(commonMain)
+            dependencies {
+                implementation(libs.zxing.core)
+            }
         }
 
-        androidMain.dependencies {
-            implementation(libs.kotlinx.coroutines.android)
-            implementation(libs.sqldelight.android.driver)
-            implementation(libs.androidx.core.ktx)
-            implementation(libs.androidx.activity.compose)
+        val jvmMain by getting {
+            dependsOn(jvmCommonMain)
+            dependencies {
+                implementation(compose.desktop.currentOs)
+                implementation(libs.kotlinx.coroutines.swing)
+                implementation(libs.sqldelight.sqlite.driver)
+                implementation(libs.jmdns)
+                implementation(libs.bouncycastle.bcprov)
+                implementation(libs.bouncycastle.bcpkix)
+            }
+        }
+
+        val androidMain by getting {
+            dependsOn(jvmCommonMain)
+            dependencies {
+                implementation(libs.kotlinx.coroutines.android)
+                implementation(libs.sqldelight.android.driver)
+                implementation(libs.androidx.core.ktx)
+                implementation(libs.androidx.activity.compose)
+            }
+        }
+
+        val iosMain by getting {
+            dependencies {
+                implementation(libs.sqldelight.native.driver)
+            }
         }
 
         commonTest.dependencies {

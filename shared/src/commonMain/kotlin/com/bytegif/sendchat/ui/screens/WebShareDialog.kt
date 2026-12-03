@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.bytegif.sendchat.network.TransferManager
 import com.bytegif.sendchat.platform.PlatformInfo
+import com.bytegif.sendchat.platform.formatFileSize
 import com.bytegif.sendchat.security.QrCodeGenerator
 import com.bytegif.sendchat.ui.components.QrCodeView
 
@@ -305,7 +306,7 @@ fun WebShareDialog(
                                                 maxLines = 1
                                             )
                                             Text(
-                                                text = formatSize(file.size),
+                                                text = formatFileSize(file.size),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -365,10 +366,4 @@ fun WebShareDialog(
     }
 }
 
-private fun formatSize(bytes: Long): String {
-    if (bytes <= 0) return "0 B"
-    val units = arrayOf("B", "KB", "MB", "GB")
-    val digitGroups = (Math.log10(bytes.toDouble()) / Math.log10(1024.0)).toInt().coerceIn(0, units.size - 1)
-    val value = bytes / Math.pow(1024.0, digitGroups.toDouble())
-    return "%.1f %s".format(java.util.Locale.US, value, units[digitGroups])
-}
+

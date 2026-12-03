@@ -2,9 +2,12 @@ package com.bytegif.sendchat.data.file
 
 import java.awt.Image
 import java.awt.image.BufferedImage
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.Base64
 import javax.imageio.ImageIO
@@ -80,8 +83,56 @@ actual object FileManager {
         return runCatching { File(filePath).name }.getOrDefault("file")
     }
 
-    actual fun openInputStream(filePath: String): java.io.InputStream? {
-        return runCatching { FileInputStream(File(filePath)) }.getOrNull()
+    actual fun openFileReader(filePath: String): PlatformFileReader? {
+        return runCatching {
+            val buffered = BufferedInputStream(FileInputStream(File(filePath)), 512 * 1024)
+            object : PlatformFileReader {
+                override fun read(buffer: ByteArray): Int = buffered.read(buffer)
+                override fun close() = runCatching { buffered.close() }.let { }
+            }
+        }.getOrNull()
+    }
+
+    actual fun openFileWriter(filePath: String, bufferSize: Int): PlatformFileWriter? {
+        return runCatching {
+            val file = File(filePath)
+            file.parentFile?.mkdirs()
+            val buffered = BufferedOutputStream(FileOutputStream(file), bufferSize)
+            object : PlatformFileWriter {
+                override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                    buffered.write(bytes, offset, length)
+                }
+                override fun flush() = buffered.flush()
+                override fun close() = runCatching { buffered.close() }.let { }
+            }
+        }.getOrNull()
+    }
+
+    actual fun createDirectories(dirPath: String): Boolean {
+        return runCatching { File(dirPath).let { it.exists() || it.mkdirs() } }.getOrDefault(false)
+    }
+
+    actual fun renameFile(fromPath: String, toPath: String): Boolean {
+        return runCatching { File(fromPath).renameTo(File(toPath)) }.getOrDefault(false)
+    }
+
+    actual fun copyFile(fromPath: String, toPath: String): Boolean {
+        return runCatching {
+            File(fromPath).copyTo(File(toPath), overwrite = true)
+            true
+        }.getOrDefault(false)
+    }
+
+    actual fun getParentDirectory(filePath: String): String {
+        return File(filePath).parent ?: ""
+    }
+
+    actual fun getTempDirectory(): String {
+        return System.getProperty("java.io.tmpdir") ?: "/tmp"
+    }
+
+    actual fun isRegularFile(filePath: String): Boolean {
+        return runCatching { File(filePath).isFile }.getOrDefault(false)
     }
 
     actual fun fileExists(filePath: String): Boolean {

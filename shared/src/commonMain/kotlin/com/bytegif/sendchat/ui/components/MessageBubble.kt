@@ -65,15 +65,14 @@ import com.bytegif.sendchat.domain.model.Direction
 import com.bytegif.sendchat.domain.model.Message
 import com.bytegif.sendchat.domain.model.MessageContent
 import com.bytegif.sendchat.domain.model.TransferStatus
+import com.bytegif.sendchat.data.file.FileManager
 import com.bytegif.sendchat.platform.PlatformInfo
+import com.bytegif.sendchat.platform.formatFileSize
+import com.bytegif.sendchat.platform.formatTimestampHm
 import com.bytegif.sendchat.ui.theme.ClipboardBadgeColor
 import com.bytegif.sendchat.ui.theme.ErrorRed
 import com.bytegif.sendchat.ui.util.ImageBitmapLoader
 import com.bytegif.sendchat.ui.util.dragAndDropFileExport
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -96,8 +95,8 @@ fun MessageBubble(
     var menuExpanded by remember { mutableStateOf(false) }
 
     val hasPhysicalFile = !isSent && when (val c = message.content) {
-        is MessageContent.FileAttachment -> c.filePath.isNotBlank() && File(c.filePath).exists()
-        is MessageContent.ImageAttachment -> c.filePath.isNotBlank() && File(c.filePath).exists()
+        is MessageContent.FileAttachment -> c.filePath.isNotBlank() && FileManager.fileExists(c.filePath)
+        is MessageContent.ImageAttachment -> c.filePath.isNotBlank() && FileManager.fileExists(c.filePath)
         else -> false
     }
 
@@ -470,7 +469,7 @@ fun MessageBubble(
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = onBubbleColor.copy(alpha = 0.12f),
                                                 modifier = Modifier.clickable {
-                                                    val dir = File(content.filePath).parent ?: ""
+                                                    val dir = FileManager.getParentDirectory(content.filePath)
                                                     if (dir.isNotBlank()) {
                                                         PlatformInfo.openDirectoryInFileManager(dir)
                                                     }
@@ -731,15 +730,6 @@ fun MessageBubble(
     }
 }
 
-private fun formatFileSize(bytes: Long): String {
-    if (bytes <= 0) return "0 B"
-    val units = arrayOf("B", "KB", "MB", "GB", "TB")
-    val digitGroups = (Math.log10(bytes.toDouble()) / Math.log10(1024.0)).toInt()
-    val value = bytes / Math.pow(1024.0, digitGroups.toDouble())
-    return "%.1f %s".format(Locale.US, value, units[digitGroups.coerceIn(0, units.size - 1)])
-}
-
 private fun formatTimestamp(timestamp: Long): String {
-    val sdf = SimpleDateFormat("h:mm a", Locale.getDefault())
-    return sdf.format(Date(timestamp))
+    return formatTimestampHm(timestamp)
 }

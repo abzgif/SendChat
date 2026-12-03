@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class DevicePlatform {
     ANDROID,
+    IOS,
     WINDOWS,
     MACOS,
     LINUX,
@@ -14,6 +15,7 @@ enum class DevicePlatform {
     val displayName: String
         get() = when (this) {
             ANDROID -> "Android"
+            IOS -> "iPhone"
             WINDOWS -> "Windows"
             MACOS -> "macOS"
             LINUX -> "Linux"
@@ -24,7 +26,8 @@ enum class DevicePlatform {
     companion object {
         fun fromString(value: String): DevicePlatform {
             return entries.firstOrNull { it.name.equals(value, ignoreCase = true) }
-                ?: if (value.equals("web", true) || value.equals("webpage", true) || value.equals("web_browser", true)) WEBPAGE
+                ?: if (value.equals("iphone", true) || value.equals("ipad", true)) IOS
+                else if (value.equals("web", true) || value.equals("webpage", true) || value.equals("web_browser", true)) WEBPAGE
                 else UNKNOWN
         }
     }

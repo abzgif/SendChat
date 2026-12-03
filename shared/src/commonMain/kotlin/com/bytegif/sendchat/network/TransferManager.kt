@@ -21,14 +21,15 @@ import com.bytegif.sendchat.network.server.IncomingPairPrompt
 import com.bytegif.sendchat.network.server.TransferServer
 import com.bytegif.sendchat.platform.ClipboardManager
 import com.bytegif.sendchat.platform.PlatformInfo
+import com.bytegif.sendchat.platform.ThreadSafeMap
+import com.bytegif.sendchat.platform.currentTimeMillis
+import com.bytegif.sendchat.platform.randomUuid
 import com.bytegif.sendchat.security.CryptoEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.io.File
-import java.util.UUID
 
 class TransferManager(
     val deviceRepository: DeviceRepository,
@@ -42,7 +43,7 @@ class TransferManager(
     private val scope = CoroutineScope(Dispatchers.Default)
     val webShareManager get() = transferServer.webShareManager
     val incomingPairRequests: SharedFlow<IncomingPairPrompt> = transferServer.incomingPairRequests
-    private val activeOutgoingJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+    private val activeOutgoingJobs = ThreadSafeMap<String, kotlinx.coroutines.Job>()
 
     fun cancelTransfer(transferId: String) {
         val job = activeOutgoingJobs.remove(transferId)
@@ -160,7 +161,7 @@ class TransferManager(
                 publicKeyFingerprint = if (response.publicKeyFingerprint.isNotBlank()) response.publicKeyFingerprint else targetDevice.publicKeyFingerprint,
                 lastKnownIp = targetDevice.ip,
                 lastKnownPort = targetDevice.port,
-                pairedAt = System.currentTimeMillis(),
+                pairedAt = currentTimeMillis(),
                 autoSyncClipboard = false
             )
             deviceRepository.savePairedDevice(pairedDevice)
@@ -181,8 +182,8 @@ class TransferManager(
 
     suspend fun sendTextMessage(targetDevice: Device, text: String): Boolean {
         val settings = settingsRepository.getCurrentSettings()
-        val messageId = UUID.randomUUID().toString()
-        val timestamp = System.currentTimeMillis()
+        val messageId = randomUuid()
+        val timestamp = currentTimeMillis()
 
         if (targetDevice.id == "web_browser") {
             val message = Message(
@@ -226,8 +227,8 @@ class TransferManager(
 
     suspend fun sendClipboard(targetDevice: Device, text: String): Boolean {
         val settings = settingsRepository.getCurrentSettings()
-        val messageId = UUID.randomUUID().toString()
-        val timestamp = System.currentTimeMillis()
+        val messageId = randomUuid()
+        val timestamp = currentTimeMillis()
 
         if (targetDevice.id == "web_browser") {
             val message = Message(
@@ -276,8 +277,8 @@ class TransferManager(
         val fileSize = FileManager.getFileSize(filePath)
 
         val settings = settingsRepository.getCurrentSettings()
-        val transferId = UUID.randomUUID().toString()
-        val timestamp = System.currentTimeMillis()
+        val transferId = randomUuid()
+        val timestamp = currentTimeMillis()
         val isImage = isImageFile(fileName)
         val thumbBase64 = if (isImage) FileManager.generateImageThumbnailBase64(filePath, 512) else null
 

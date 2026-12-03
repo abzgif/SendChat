@@ -1,5 +1,6 @@
 package com.bytegif.sendchat.viewmodel
 
+import com.bytegif.sendchat.data.file.FileManager
 import com.bytegif.sendchat.domain.model.Device
 import com.bytegif.sendchat.domain.model.Direction
 import com.bytegif.sendchat.domain.model.Message
@@ -87,7 +88,7 @@ class ChatViewModel(
                     transferManager.sendFile(device, path)
                 } finally {
                     if (path.contains("shared_file_")) {
-                        runCatching { java.io.File(path).delete() }
+                        runCatching { FileManager.deleteFile(path) }
                     }
                 }
             }
@@ -116,12 +117,12 @@ class ChatViewModel(
                 when (val content = message.content) {
                     is MessageContent.FileAttachment -> {
                         if (content.filePath.isNotBlank()) {
-                            runCatching { java.io.File(content.filePath).delete() }
+                            runCatching { FileManager.deleteFile(content.filePath) }
                         }
                     }
                     is MessageContent.ImageAttachment -> {
                         if (content.filePath.isNotBlank()) {
-                            runCatching { java.io.File(content.filePath).delete() }
+                            runCatching { FileManager.deleteFile(content.filePath) }
                         }
                     }
                     else -> {}
@@ -147,12 +148,12 @@ class ChatViewModel(
                         when (val content = msg.content) {
                             is MessageContent.FileAttachment -> {
                                 if (content.filePath.isNotBlank()) {
-                                    runCatching { java.io.File(content.filePath).delete() }
+                                    runCatching { FileManager.deleteFile(content.filePath) }
                                 }
                             }
                             is MessageContent.ImageAttachment -> {
                                 if (content.filePath.isNotBlank()) {
-                                    runCatching { java.io.File(content.filePath).delete() }
+                                    runCatching { FileManager.deleteFile(content.filePath) }
                                 }
                             }
                             else -> {}
@@ -176,12 +177,12 @@ class ChatViewModel(
                         when (val content = msg.content) {
                             is MessageContent.FileAttachment -> {
                                 if (content.filePath.isNotBlank()) {
-                                    runCatching { java.io.File(content.filePath).delete() }
+                                    runCatching { FileManager.deleteFile(content.filePath) }
                                 }
                             }
                             is MessageContent.ImageAttachment -> {
                                 if (content.filePath.isNotBlank()) {
-                                    runCatching { java.io.File(content.filePath).delete() }
+                                    runCatching { FileManager.deleteFile(content.filePath) }
                                 }
                             }
                             else -> {}

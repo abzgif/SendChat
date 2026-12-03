@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.PhoneIphone
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -285,6 +286,7 @@ fun DeviceCard(
 private fun getPlatformIcon(platform: DevicePlatform): ImageVector {
     return when (platform) {
         DevicePlatform.ANDROID -> Icons.Default.Android
+        DevicePlatform.IOS -> Icons.Default.PhoneIphone
         DevicePlatform.WINDOWS -> Icons.Default.DesktopWindows
         DevicePlatform.MACOS -> Icons.Default.DesktopMac
         DevicePlatform.LINUX -> Icons.Default.Computer

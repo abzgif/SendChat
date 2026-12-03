@@ -6,9 +6,12 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
 import com.bytegif.sendchat.data.db.AndroidAppContextHolder
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
 
@@ -54,7 +57,7 @@ actual object FileManager {
     actual fun generateImageThumbnailBase64(filePath: String, maxDimension: Int): String? {
         return runCatching {
             val stream = openInputStream(filePath) ?: return null
-            val bytes = stream.readBytes()
+            val bytes = stream.use { it.readBytes() }
 
             val options = BitmapFactory.Options().apply {
                 inJustDecodeBounds = true
@@ -126,7 +129,7 @@ actual object FileManager {
         return runCatching { File(filePath).name }.getOrDefault("file")
     }
 
-    actual fun openInputStream(filePath: String): InputStream? {
+    private fun openInputStream(filePath: String): InputStream? {
         if (filePath.startsWith("content://")) {
             val context = AndroidAppContextHolder.appContext ?: return null
             return runCatching {
@@ -134,6 +137,58 @@ actual object FileManager {
             }.getOrNull()
         }
         return runCatching { FileInputStream(File(filePath)) }.getOrNull()
+    }
+
+    actual fun openFileReader(filePath: String): PlatformFileReader? {
+        val stream = openInputStream(filePath) ?: return null
+        val buffered = BufferedInputStream(stream, 512 * 1024)
+        return object : PlatformFileReader {
+            override fun read(buffer: ByteArray): Int = buffered.read(buffer)
+            override fun close() = runCatching { buffered.close() }.let { }
+        }
+    }
+
+    actual fun openFileWriter(filePath: String, bufferSize: Int): PlatformFileWriter? {
+        return runCatching {
+            val file = File(filePath)
+            file.parentFile?.mkdirs()
+            val buffered = BufferedOutputStream(FileOutputStream(file), bufferSize)
+            object : PlatformFileWriter {
+                override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                    buffered.write(bytes, offset, length)
+                }
+                override fun flush() = buffered.flush()
+                override fun close() = runCatching { buffered.close() }.let { }
+            }
+        }.getOrNull()
+    }
+
+    actual fun createDirectories(dirPath: String): Boolean {
+        return runCatching { File(dirPath).let { it.exists() || it.mkdirs() } }.getOrDefault(false)
+    }
+
+    actual fun renameFile(fromPath: String, toPath: String): Boolean {
+        return runCatching { File(fromPath).renameTo(File(toPath)) }.getOrDefault(false)
+    }
+
+    actual fun copyFile(fromPath: String, toPath: String): Boolean {
+        return runCatching {
+            File(fromPath).copyTo(File(toPath), overwrite = true)
+            true
+        }.getOrDefault(false)
+    }
+
+    actual fun getParentDirectory(filePath: String): String {
+        return File(filePath).parent ?: ""
+    }
+
+    actual fun getTempDirectory(): String {
+        val context = AndroidAppContextHolder.appContext
+        return context?.cacheDir?.absolutePath ?: System.getProperty("java.io.tmpdir") ?: "/tmp"
+    }
+
+    actual fun isRegularFile(filePath: String): Boolean {
+        return runCatching { File(filePath).isFile }.getOrDefault(false)
     }
 
     actual fun fileExists(filePath: String): Boolean {

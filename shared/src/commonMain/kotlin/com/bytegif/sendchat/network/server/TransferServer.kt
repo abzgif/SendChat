@@ -1,9 +1,9 @@
 package com.bytegif.sendchat.network.server
 
 import com.bytegif.sendchat.data.file.FileManager
-import com.bytegif.sendchat.data.file.isImageFile
+import com.bytegif.sendchat.data.file.PlatformFileWriter
 import com.bytegif.sendchat.data.file.getMimeType
-import com.bytegif.sendchat.domain.model.AppSettings
+import com.bytegif.sendchat.data.file.isImageFile
 import com.bytegif.sendchat.domain.model.DevicePlatform
 import com.bytegif.sendchat.domain.model.Direction
 import com.bytegif.sendchat.domain.model.Message
@@ -22,12 +22,16 @@ import com.bytegif.sendchat.network.protocol.PairResponse
 import com.bytegif.sendchat.platform.ClipboardManager
 import com.bytegif.sendchat.platform.Notifier
 import com.bytegif.sendchat.platform.PlatformInfo
+import com.bytegif.sendchat.platform.ThreadSafeMap
+import com.bytegif.sendchat.platform.currentTimeMillis
+import com.bytegif.sendchat.platform.randomUuid
+import com.bytegif.sendchat.platform.urlDecodeUtf8
+import com.bytegif.sendchat.platform.urlEncodeUtf8
 import com.bytegif.sendchat.security.CryptoEngine
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
-import io.ktor.server.application.Application
 import io.ktor.server.application.call
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
@@ -39,13 +43,13 @@ import io.ktor.server.request.receive
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
-import io.ktor.server.response.respondFile
-import io.ktor.server.response.respondOutputStream
+import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
-import io.ktor.utils.io.jvm.javaio.copyTo
+import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,11 +59,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import java.io.File
-import java.io.FileOutputStream
-import java.util.Base64
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 data class IncomingPairPrompt(
     val request: PairRequest,
@@ -73,7 +74,7 @@ class TransferServer(
     private val clipboardManager: ClipboardManager
 ) {
     val webShareManager = WebShareManager()
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(Dispatchers.Default)
     private var server: io.ktor.server.engine.EmbeddedServer<*, *>? = null
     private var isRunning: Boolean = false
 
@@ -83,13 +84,13 @@ class TransferServer(
     private val _incomingPairRequests = MutableSharedFlow<IncomingPairPrompt>(extraBufferCapacity = 10)
     val incomingPairRequests: SharedFlow<IncomingPairPrompt> = _incomingPairRequests.asSharedFlow()
 
-    private val activeReceivingFiles = ConcurrentHashMap<String, ReceivingFileState>()
+    private val activeReceivingFiles = ThreadSafeMap<String, ReceivingFileState>()
 
     private data class ReceivingFileState(
         val payload: FileInitPayload,
-        val partFile: File,
+        val partFilePath: String,
         val finalFilePath: String,
-        val outputStream: java.io.BufferedOutputStream,
+        val writer: PlatformFileWriter,
         var bytesWritten: Long = 0L
     )
 
@@ -97,8 +98,8 @@ class TransferServer(
         val state = activeReceivingFiles.remove(transferId)
         if (state != null) {
             runCatching {
-                state.outputStream.close()
-                state.partFile.delete()
+                state.writer.close()
+                FileManager.deleteFile(state.partFilePath)
             }
             scope.launch {
                 messageRepository.updateMessageStatus(transferId, TransferStatus.Failed("Cancelled by user"))
@@ -106,6 +107,7 @@ class TransferServer(
         }
     }
 
+    @OptIn(ExperimentalEncodingApi::class)
     suspend fun start(port: Int = 42831): Int {
         if (server != null && isRunning) {
             return boundPort
@@ -141,7 +143,7 @@ class TransferServer(
                                     accepted = true,
                                     deviceId = settings.deviceId,
                                     deviceName = settings.deviceName,
-                                    platform = com.bytegif.sendchat.platform.PlatformInfo.platform.name,
+                                    platform = PlatformInfo.platform.name,
                                     publicKeyFingerprint = identity.publicKeyFingerprint,
                                     certificatePem = identity.certificatePem
                                 )
@@ -173,7 +175,7 @@ class TransferServer(
                                         accepted = true,
                                         deviceId = settings.deviceId,
                                         deviceName = settings.deviceName,
-                                        platform = com.bytegif.sendchat.platform.PlatformInfo.platform.name,
+                                        platform = PlatformInfo.platform.name,
                                         publicKeyFingerprint = identity.publicKeyFingerprint,
                                         certificatePem = identity.certificatePem
                                     )
@@ -191,7 +193,7 @@ class TransferServer(
                                         publicKeyFingerprint = req.publicKeyFingerprint,
                                         lastKnownIp = call.request.local.remoteAddress,
                                         lastKnownPort = req.port,
-                                        pairedAt = System.currentTimeMillis(),
+                                        pairedAt = currentTimeMillis(),
                                         autoSyncClipboard = false,
                                         isMuted = false
                                     )
@@ -237,57 +239,43 @@ class TransferServer(
                                 val fileInit = call.receive<FileInitPayload>()
                                 val settings = settingsRepository.getCurrentSettings()
                                 val configuredDir = settings.downloadDirectory.ifBlank {
-                                    com.bytegif.sendchat.platform.PlatformInfo.getDefaultDownloadDirectory()
+                                    PlatformInfo.getDefaultDownloadDirectory()
                                 }
 
-                                var downloadDir = configuredDir
-                                var finalFilePath = FileManager.getUniqueFilePath(downloadDir, fileInit.fileName)
-                                var finalFile = File(finalFilePath)
-                                var partFile = File("$finalFilePath.part")
-                                var outputStream: java.io.BufferedOutputStream? = null
+                                val candidateDirs = listOf(
+                                    configuredDir,
+                                    PlatformInfo.getDefaultDownloadDirectory(),
+                                    FileManager.getTempDirectory()
+                                ).distinct()
 
-                                // Tier 1: Try configured download directory
-                                try {
-                                    finalFile.parentFile?.mkdirs()
-                                    if (partFile.exists()) partFile.delete()
-                                    outputStream = java.io.BufferedOutputStream(FileOutputStream(partFile), 512 * 1024)
-                                } catch (_: Throwable) {}
+                                var finalFilePath = ""
+                                var partFilePath = ""
+                                var writer: PlatformFileWriter? = null
 
-                                // Tier 2: Try PlatformInfo default download directory
-                                if (outputStream == null) {
-                                    try {
-                                        downloadDir = com.bytegif.sendchat.platform.PlatformInfo.getDefaultDownloadDirectory()
-                                        finalFilePath = FileManager.getUniqueFilePath(downloadDir, fileInit.fileName)
-                                        finalFile = File(finalFilePath)
-                                        finalFile.parentFile?.mkdirs()
-                                        partFile = File("$finalFilePath.part")
-                                        if (partFile.exists()) partFile.delete()
-                                        outputStream = java.io.BufferedOutputStream(FileOutputStream(partFile), 512 * 1024)
-                                    } catch (_: Throwable) {}
-                                }
-
-                                // Tier 3: Guaranteed writable fallback
-                                if (outputStream == null) {
-                                    try {
-                                        val tempDir = File.createTempFile("sc_test", ".tmp").parentFile ?: File("/tmp")
-                                        downloadDir = tempDir.absolutePath
-                                        finalFilePath = FileManager.getUniqueFilePath(downloadDir, fileInit.fileName)
-                                        finalFile = File(finalFilePath)
-                                        finalFile.parentFile?.mkdirs()
-                                        partFile = File("$finalFilePath.part")
-                                        if (partFile.exists()) partFile.delete()
-                                        outputStream = java.io.BufferedOutputStream(FileOutputStream(partFile), 512 * 1024)
-                                    } catch (e: Throwable) {
-                                        call.respond(HttpStatusCode.InternalServerError, ApiResponse(success = false, message = "Storage error: ${e.message}"))
-                                        return@post
+                                for (dir in candidateDirs) {
+                                    val candidateFinal = FileManager.getUniqueFilePath(dir, fileInit.fileName)
+                                    val candidatePart = "$candidateFinal.part"
+                                    FileManager.createDirectories(FileManager.getParentDirectory(candidateFinal))
+                                    FileManager.deleteFile(candidatePart)
+                                    val w = FileManager.openFileWriter(candidatePart, 512 * 1024)
+                                    if (w != null) {
+                                        finalFilePath = candidateFinal
+                                        partFilePath = candidatePart
+                                        writer = w
+                                        break
                                     }
+                                }
+
+                                if (writer == null) {
+                                    call.respond(HttpStatusCode.InternalServerError, ApiResponse(success = false, message = "Storage error: no writable directory"))
+                                    return@post
                                 }
 
                                 activeReceivingFiles[fileInit.transferId] = ReceivingFileState(
                                     payload = fileInit,
-                                    partFile = partFile,
+                                    partFilePath = partFilePath,
                                     finalFilePath = finalFilePath,
-                                    outputStream = outputStream
+                                    writer = writer
                                 )
 
                                 val initialContent: MessageContent = if (fileInit.isImage) {
@@ -343,10 +331,10 @@ class TransferServer(
 
                                 if (chunk.chunkDataBase64.isNotBlank()) {
                                     val bytes = runCatching {
-                                        java.util.Base64.getDecoder().decode(chunk.chunkDataBase64.trim())
+                                        Base64.decode(chunk.chunkDataBase64.trim())
                                     }.getOrDefault(ByteArray(0))
                                     if (bytes.isNotEmpty()) {
-                                        state.outputStream.write(bytes)
+                                        state.writer.write(bytes, 0, bytes.size)
                                         state.bytesWritten += bytes.size
                                     }
                                 }
@@ -362,16 +350,16 @@ class TransferServer(
                                     )
                                     call.respond(ApiResponse(success = true))
                                 } else {
-                                    runCatching { state.outputStream.flush() }
-                                    runCatching { state.outputStream.close() }
+                                    runCatching { state.writer.flush() }
+                                    runCatching { state.writer.close() }
 
-                                    val finalFile = File(state.finalFilePath)
-                                    if (finalFile.exists()) finalFile.delete()
-                                    val renamed = state.partFile.renameTo(finalFile)
+                                    if (FileManager.fileExists(state.finalFilePath)) {
+                                        FileManager.deleteFile(state.finalFilePath)
+                                    }
+                                    val renamed = FileManager.renameFile(state.partFilePath, state.finalFilePath)
                                     if (!renamed) {
-                                        runCatching {
-                                            state.partFile.copyTo(finalFile, overwrite = true)
-                                            state.partFile.delete()
+                                        if (FileManager.copyFile(state.partFilePath, state.finalFilePath)) {
+                                            FileManager.deleteFile(state.partFilePath)
                                         }
                                     }
 
@@ -405,7 +393,7 @@ class TransferServer(
                                 publicKeyFingerprint = "",
                                 lastKnownIp = remoteIp,
                                 lastKnownPort = 0,
-                                pairedAt = System.currentTimeMillis(),
+                                pairedAt = currentTimeMillis(),
                                 autoSyncClipboard = false,
                                 isMuted = false
                             )
@@ -423,7 +411,7 @@ class TransferServer(
                                 publicKeyFingerprint = "",
                                 lastKnownIp = remoteIp,
                                 lastKnownPort = 0,
-                                pairedAt = System.currentTimeMillis(),
+                                pairedAt = currentTimeMillis(),
                                 autoSyncClipboard = false,
                                 isMuted = false
                             )
@@ -492,14 +480,12 @@ class TransferServer(
                                 call.respond(HttpStatusCode.NotFound, "File not found")
                                 return@get
                             }
-                            val stream = FileManager.openInputStream(shared.filePath)
-                            if (stream == null) {
+                            val reader = FileManager.openFileReader(shared.filePath)
+                            if (reader == null) {
                                 call.respond(HttpStatusCode.NotFound, "File missing or unreadable")
                                 return@get
                             }
-                            val encodedFileName = runCatching {
-                                java.net.URLEncoder.encode(shared.name, "UTF-8").replace("+", "%20")
-                            }.getOrDefault(shared.name)
+                            val encodedFileName = urlEncodeUtf8(shared.name).replace("+", "%20")
                             call.response.header(
                                 HttpHeaders.ContentDisposition,
                                 "attachment; filename=\"${shared.name.replace("\"", "\\\"")}\"; filename*=UTF-8''$encodedFileName"
@@ -507,34 +493,55 @@ class TransferServer(
                             if (shared.size > 0) {
                                 call.response.header(HttpHeaders.ContentLength, shared.size.toString())
                             }
-                            call.respondOutputStream(
+                            call.respondBytesWriter(
                                 contentType = ContentType.Application.OctetStream,
                                 status = HttpStatusCode.OK
                             ) {
-                                stream.use { input -> input.copyTo(this) }
+                                try {
+                                    val buffer = ByteArray(64 * 1024)
+                                    while (true) {
+                                        val count = reader.read(buffer)
+                                        if (count <= 0) break
+                                        writeFully(buffer, 0, count)
+                                    }
+                                } finally {
+                                    reader.close()
+                                }
                             }
                         }
 
                         post("/api/web/upload") {
                             try {
                                 val encodedName = call.request.header("X-Filename") ?: "shared_file"
-                                val fileName = runCatching { java.net.URLDecoder.decode(encodedName, "UTF-8") }.getOrDefault(encodedName)
+                                val fileName = runCatching { urlDecodeUtf8(encodedName) }.getOrDefault(encodedName)
                                 val settings = settingsRepository.getCurrentSettings()
                                 val configuredDir = settings.downloadDirectory.ifBlank {
                                     PlatformInfo.getDefaultDownloadDirectory()
                                 }
                                 val finalFilePath = FileManager.getUniqueFilePath(configuredDir, fileName)
-                                val finalFile = File(finalFilePath)
-                                finalFile.parentFile?.mkdirs()
+                                FileManager.createDirectories(FileManager.getParentDirectory(finalFilePath))
 
-                                val channel = call.receiveChannel()
-                                val fos = FileOutputStream(finalFile)
-                                channel.copyTo(fos)
-                                fos.close()
+                                val writer = FileManager.openFileWriter(finalFilePath, 256 * 1024)
+                                    ?: error("Could not open destination file")
+
+                                try {
+                                    val channel = call.receiveChannel()
+                                    val buffer = ByteArray(64 * 1024)
+                                    while (!channel.isClosedForRead) {
+                                        val count = channel.readAvailable(buffer, 0, buffer.size)
+                                        if (count < 0) break
+                                        if (count > 0) {
+                                            writer.write(buffer, 0, count)
+                                        }
+                                    }
+                                    writer.flush()
+                                } finally {
+                                    writer.close()
+                                }
 
                                 val isImage = isImageFile(fileName)
-                                val actualSize = finalFile.length()
-                                val transferId = UUID.randomUUID().toString()
+                                val actualSize = FileManager.getFileSize(finalFilePath)
+                                val transferId = randomUuid()
 
                                 val webDevice = PairedDevice(
                                     id = "web_browser",
@@ -543,7 +550,7 @@ class TransferServer(
                                     publicKeyFingerprint = "",
                                     lastKnownIp = call.request.local.remoteAddress,
                                     lastKnownPort = 0,
-                                    pairedAt = System.currentTimeMillis(),
+                                    pairedAt = currentTimeMillis(),
                                     autoSyncClipboard = false,
                                     isMuted = false
                                 )
@@ -572,7 +579,7 @@ class TransferServer(
                                     content = content,
                                     direction = Direction.RECEIVED,
                                     status = TransferStatus.Completed,
-                                    timestamp = System.currentTimeMillis()
+                                    timestamp = currentTimeMillis()
                                 )
                                 messageRepository.insertMessage(message)
                                 PlatformInfo.scanMediaFile(finalFilePath)
@@ -586,7 +593,7 @@ class TransferServer(
                         post("/api/web/message") {
                             try {
                                 val req = call.receive<WebMessageRequest>()
-                                val transferId = UUID.randomUUID().toString()
+                                val transferId = randomUuid()
 
                                 val webDevice = PairedDevice(
                                     id = "web_browser",
@@ -595,7 +602,7 @@ class TransferServer(
                                     publicKeyFingerprint = "",
                                     lastKnownIp = call.request.local.remoteAddress,
                                     lastKnownPort = 0,
-                                    pairedAt = System.currentTimeMillis(),
+                                    pairedAt = currentTimeMillis(),
                                     autoSyncClipboard = false,
                                     isMuted = false
                                 )
@@ -607,7 +614,7 @@ class TransferServer(
                                     content = MessageContent.Text(req.text),
                                     direction = Direction.RECEIVED,
                                     status = TransferStatus.Completed,
-                                    timestamp = System.currentTimeMillis()
+                                    timestamp = currentTimeMillis()
                                 )
                                 messageRepository.insertMessage(message)
                                 Notifier.showNotification("Web Browser", req.text, "web_browser", isMuted = false)
@@ -636,10 +643,10 @@ class TransferServer(
         isRunning = false
         runCatching { server?.stop(500, 1000) }
         server = null
-        for (state in activeReceivingFiles.values) {
+        for (state in activeReceivingFiles.values()) {
             runCatching {
-                state.outputStream.close()
-                state.partFile.delete()
+                state.writer.close()
+                FileManager.deleteFile(state.partFilePath)
             }
         }
         activeReceivingFiles.clear()

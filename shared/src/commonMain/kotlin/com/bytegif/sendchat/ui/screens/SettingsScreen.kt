@@ -296,7 +296,7 @@ fun SettingsScreen(
                     }
                 }
 
-                if (PlatformInfo.platform != DevicePlatform.ANDROID) SettingsCard(title = "APP UPDATES", icon = Icons.Default.SystemUpdateAlt) {
+                if (PlatformInfo.platform != DevicePlatform.ANDROID && PlatformInfo.platform != DevicePlatform.IOS) SettingsCard(title = "APP UPDATES", icon = Icons.Default.SystemUpdateAlt) {
                     val isBusy = updateState is UpdateState.Checking || updateState is UpdateState.Downloading
                     val actionLabel = when (val state = updateState) {
                         UpdateState.PlayStoreManaged -> "Managed by Google Play"

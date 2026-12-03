@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.PhoneIphone
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
@@ -342,6 +343,7 @@ fun ChatScreen(
                                 Icon(
                                     imageVector = when (device.platform) {
                                         com.bytegif.sendchat.domain.model.DevicePlatform.ANDROID -> Icons.Default.Android
+                                        com.bytegif.sendchat.domain.model.DevicePlatform.IOS -> Icons.Default.PhoneIphone
                                         com.bytegif.sendchat.domain.model.DevicePlatform.WINDOWS -> Icons.Default.DesktopWindows
                                         com.bytegif.sendchat.domain.model.DevicePlatform.MACOS -> Icons.Default.DesktopMac
                                         com.bytegif.sendchat.domain.model.DevicePlatform.LINUX -> Icons.Default.Computer

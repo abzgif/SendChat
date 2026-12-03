@@ -126,13 +126,13 @@ actual object CryptoEngine {
         return factory.generateSecret(spec).encoded
     }
 
-    actual fun createServerSslContext(identity: DeviceIdentity): SSLContext {
+    fun createServerSslContext(identity: DeviceIdentity): SSLContext {
         val sslContext = SSLContext.getInstance("TLS")
         sslContext.init(null, null, SecureRandom())
         return sslContext
     }
 
-    actual fun createClientSslContext(pinnedFingerprints: Set<String>): Pair<SSLContext, X509TrustManager> {
+    fun createClientSslContext(pinnedFingerprints: Set<String>): Pair<SSLContext, X509TrustManager> {
         val trustManager = object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
             override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
