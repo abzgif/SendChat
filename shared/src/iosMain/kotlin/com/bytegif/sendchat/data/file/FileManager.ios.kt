@@ -30,6 +30,11 @@ import platform.UIKit.UIGraphicsEndImageContext
 import platform.UIKit.UIGraphicsGetImageFromCurrentImageContext
 import platform.UIKit.UIImage
 import platform.UIKit.UIImageJPEGRepresentation
+import platform.posix.fclose
+import platform.posix.fflush
+import platform.posix.fopen
+import platform.posix.fread
+import platform.posix.fwrite
 import platform.posix.memcpy
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -126,18 +131,18 @@ actual object FileManager {
     }
 
     actual fun openFileReader(filePath: String): PlatformFileReader? {
-        val handle = NSFileHandle.fileHandleForReadingAtPath(filePath) ?: return null
+        val fp = fopen(filePath, "rb") ?: return null
         return object : PlatformFileReader {
             override fun read(buffer: ByteArray): Int {
-                val data = handle.readDataOfLength(buffer.size.convert())
-                val len = data.length.toInt()
-                if (len <= 0) return -1
-                data.toByteArray().copyInto(buffer, 0, 0, len)
-                return len
+                if (buffer.isEmpty()) return 0
+                val readCount = buffer.usePinned { pinned ->
+                    fread(pinned.addressOf(0), 1.convert(), buffer.size.convert(), fp)
+                }.toInt()
+                return if (readCount <= 0) -1 else readCount
             }
 
             override fun close() {
-                runCatching { handle.closeFile() }
+                fclose(fp)
             }
         }
     }
@@ -145,26 +150,22 @@ actual object FileManager {
     actual fun openFileWriter(filePath: String, bufferSize: Int): PlatformFileWriter? {
         return runCatching {
             createDirectories(getParentDirectory(filePath))
-            if (!fm.fileExistsAtPath(filePath)) {
-                fm.createFileAtPath(filePath, contents = null, attributes = null)
-            }
-            val handle = NSFileHandle.fileHandleForWritingAtPath(filePath) ?: return null
+            val fp = fopen(filePath, "wb") ?: return null
             object : PlatformFileWriter {
                 override fun write(bytes: ByteArray, offset: Int, length: Int) {
                     if (length <= 0) return
-                    val slice = if (offset == 0 && length == bytes.size) bytes else bytes.copyOfRange(offset, offset + length)
-                    handle.writeData(slice.toNSData())
+                    bytes.usePinned { pinned ->
+                        fwrite(pinned.addressOf(offset), 1.convert(), length.convert(), fp)
+                    }
                 }
 
                 override fun flush() {
-                    runCatching { handle.synchronizeFile() }
+                    fflush(fp)
                 }
 
                 override fun close() {
-                    runCatching {
-                        handle.synchronizeFile()
-                        handle.closeFile()
-                    }
+                    fflush(fp)
+                    fclose(fp)
                 }
             }
         }.getOrNull()

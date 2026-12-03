@@ -104,23 +104,21 @@ actual object CryptoEngine {
 
     actual fun deriveSharedKey(pin: String, salt: String): ByteArray {
         val passwordBytes = pin.encodeToByteArray()
-        val saltBytes = salt.encodeToByteArray()
+        val saltBytes = salt.encodeToByteArray().asUByteArray()
         val derived = UByteArray(32)
-        passwordBytes.usePinned { passPinned ->
-            saltBytes.usePinned { saltPinned ->
-                derived.usePinned { outPinned ->
-                    CCKeyDerivationPBKDF(
-                        algorithm = kCCPBKDF2,
-                        password = passPinned.addressOf(0),
-                        passwordLen = passwordBytes.size.convert(),
-                        salt = saltPinned.addressOf(0).reinterpret(),
-                        saltLen = saltBytes.size.convert(),
-                        prf = kCCPRFHmacAlgSHA256,
-                        rounds = 10000u,
-                        derivedKey = outPinned.addressOf(0),
-                        derivedKeyLen = 32.convert()
-                    )
-                }
+        saltBytes.usePinned { saltPinned ->
+            derived.usePinned { outPinned ->
+                CCKeyDerivationPBKDF(
+                    algorithm = kCCPBKDF2,
+                    password = pin,
+                    passwordLen = passwordBytes.size.convert(),
+                    salt = saltPinned.addressOf(0),
+                    saltLen = saltBytes.size.convert(),
+                    prf = kCCPRFHmacAlgSHA256,
+                    rounds = 10000u,
+                    derivedKey = outPinned.addressOf(0),
+                    derivedKeyLen = 32.convert()
+                )
             }
         }
         return derived.asByteArray()

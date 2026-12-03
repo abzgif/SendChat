@@ -508,7 +508,7 @@ fun MessageBubble(
                             key1 = content.filePath,
                             key2 = content.thumbnailBase64
                         ) {
-                            value = withContext(Dispatchers.IO) {
+                            value = withContext(Dispatchers.Default) {
                                 val fromFile = content.filePath
                                     .takeIf { it.isNotBlank() }
                                     ?.let { ImageBitmapLoader.loadFromPath(it) }

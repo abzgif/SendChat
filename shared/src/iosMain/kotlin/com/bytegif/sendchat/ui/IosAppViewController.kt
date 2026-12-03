@@ -44,7 +44,7 @@ fun MainViewController(): UIViewController {
         val accessing = url.startAccessingSecurityScopedResource()
         return try {
             val data = NSData.dataWithContentsOfURL(url) ?: return null
-            val name = url.lastPathSegment?.takeIf { it.isNotBlank() } ?: "shared_${randomUuid().take(8)}"
+            val name = url.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "shared_${randomUuid().take(8)}"
             val tempDir = "${FileManager.getTempDirectory()}/picked"
             val destPath = FileManager.getUniqueFilePath(tempDir, name)
             if (data.writeToFile(destPath, atomically = true)) destPath else null

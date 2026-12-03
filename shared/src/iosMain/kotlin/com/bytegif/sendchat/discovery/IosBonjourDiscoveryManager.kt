@@ -5,9 +5,11 @@ import com.bytegif.sendchat.domain.model.DevicePlatform
 import com.bytegif.sendchat.platform.currentTimeMillis
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCSignatureOverride
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.toKString
@@ -26,7 +28,6 @@ import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSString
 import platform.Foundation.create
 import platform.Foundation.dataWithBytes
-import platform.Foundation.mainRunLoop
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
@@ -81,12 +82,14 @@ class IosBonjourDiscoveryManager : DiscoveryManager {
     }
 
     private val browserDelegate = object : NSObject(), NSNetServiceBrowserDelegateProtocol {
+        @ObjCSignatureOverride
         override fun netServiceBrowser(browser: NSNetServiceBrowser, didFindService: NSNetService, moreComing: Boolean) {
             resolvingServices.add(didFindService)
             didFindService.delegate = serviceDelegate
             didFindService.resolveWithTimeout(5.0)
         }
 
+        @ObjCSignatureOverride
         override fun netServiceBrowser(browser: NSNetServiceBrowser, didRemoveService: NSNetService, moreComing: Boolean) {
             resolvingServices.remove(didRemoveService)
             val txtData = didRemoveService.TXTRecordData()
@@ -139,7 +142,7 @@ class IosBonjourDiscoveryManager : DiscoveryManager {
             "fp" to device.publicKeyFingerprint.toUtf8Data()
         )
         service.setTXTRecordData(NSNetService.dataFromTXTRecordDictionary(txtMap))
-        service.scheduleInRunLoop(NSRunLoop.mainRunLoop, forMode = "kCFRunLoopDefaultMode")
+        service.scheduleInRunLoop(NSRunLoop.mainRunLoop(), forMode = "kCFRunLoopDefaultMode")
         service.publish()
         publishedService = service
     }
@@ -147,7 +150,7 @@ class IosBonjourDiscoveryManager : DiscoveryManager {
     private fun startBrowsing() {
         val b = NSNetServiceBrowser()
         b.delegate = browserDelegate
-        b.scheduleInRunLoop(NSRunLoop.mainRunLoop, forMode = "kCFRunLoopDefaultMode")
+        b.scheduleInRunLoop(NSRunLoop.mainRunLoop(), forMode = "kCFRunLoopDefaultMode")
         b.searchForServicesOfType(serviceType, inDomain = serviceDomain)
         browser = b
     }
