@@ -27,7 +27,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 
-const val DEFAULT_APP_VERSION = "1.1.8"
+const val DEFAULT_APP_VERSION = "1.1.9"
 
 expect object AppVersion {
     val current: String

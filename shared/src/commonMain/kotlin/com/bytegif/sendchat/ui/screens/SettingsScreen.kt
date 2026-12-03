@@ -57,8 +57,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bytegif.sendchat.domain.model.ThemeMode
@@ -419,6 +421,19 @@ fun SettingsScreen(
                         text = "Version ${AppVersion.current} • Local Network Sharing",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val uriHandler = LocalUriHandler.current
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "https://github.com/abzgif/SendChat",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = MaterialTheme.colorScheme.primary,
+                            textDecoration = TextDecoration.Underline
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { uriHandler.openUri("https://github.com/abzgif/SendChat") }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
                 Spacer(modifier = Modifier.height(16.dp))

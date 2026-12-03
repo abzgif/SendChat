@@ -154,7 +154,7 @@ jobs:
 
       - name: Build unsigned iOS app and package IPA
         run: |
-          VERSION="1.1.8"
+          VERSION="1.1.9"
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
           fi

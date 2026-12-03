@@ -5,10 +5,10 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
-val appVersion = providers.gradleProperty("appVersion").orElse("1.1.8").get()
+val appVersion = providers.gradleProperty("appVersion").orElse("1.1.9").get()
 val appVersionCode = providers.gradleProperty("appVersionCode")
-    .map { it.toIntOrNull() ?: 9 }
-    .orElse(9)
+    .map { it.toIntOrNull() ?: 10 }
+    .orElse(10)
     .get()
 
 android {
