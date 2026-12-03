@@ -3,6 +3,7 @@ package com.bytegif.sendchat.discovery
 import com.bytegif.sendchat.domain.model.Device
 import com.bytegif.sendchat.domain.model.DevicePlatform
 import com.bytegif.sendchat.platform.currentTimeMillis
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCSignatureOverride
@@ -37,7 +38,7 @@ import platform.posix.INET_ADDRSTRLEN
 import platform.posix.sockaddr
 import platform.posix.sockaddr_in
 
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 class IosBonjourDiscoveryManager : DiscoveryManager {
     private val _discoveredDevices = MutableStateFlow<List<Device>>(emptyList())
     override val discoveredDevices: StateFlow<List<Device>> = _discoveredDevices.asStateFlow()

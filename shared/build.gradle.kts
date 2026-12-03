@@ -34,6 +34,7 @@ kotlin {
         iosTarget.binaries.framework {
             baseName = "Shared"
             isStatic = true
+            binaryOption("bundleId", "com.bytegif.sendchat.shared")
             linkerOpts("-lsqlite3")
         }
     }
