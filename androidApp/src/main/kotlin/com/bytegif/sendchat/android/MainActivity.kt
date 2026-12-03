@@ -159,6 +159,25 @@ class MainActivity : ComponentActivity() {
         }.onFailure { e ->
             Log.w("SendChat", "Failed to start foreground service", e)
         }
+        requestBatteryOptimizationExemptionIfNeeded()
+    }
+
+    private fun requestBatteryOptimizationExemptionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val prefs = getSharedPreferences("sendchat_prefs", MODE_PRIVATE)
+        if (prefs.getBoolean("battery_prompt_shown", false)) return
+
+        val pm = getSystemService(android.os.PowerManager::class.java) ?: return
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+            prefs.edit().putBoolean("battery_prompt_shown", true).apply()
+            runCatching {
+                val intent = Intent(
+                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")
+                )
+                startActivity(intent)
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
